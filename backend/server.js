@@ -81,19 +81,29 @@ app.use(
     crossOriginResourcePolicy: { policy: "cross-origin" },
   })
 );
-app.use(
-  cors({
-    origin: [
+
+// Parse CORS origins from environment variable or use defaults
+const allowedOrigins = process.env.CORS_ORIGINS
+  ? process.env.CORS_ORIGINS.split(',').map(origin => origin.trim())
+  : [
       "http://localhost:3000",
       "http://localhost:5173",
       "http://127.0.0.1:3000",
       "http://127.0.0.1:5173",
-      "https://ipr-project-chi.vercel.app",
-      "https://ipr-project-chi.vercel.app/",
-      /\.vercel\.app$/,
-    ],
+    ];
+
+// Add regex pattern for all Vercel preview deployments
+const corsOrigins = [
+  ...allowedOrigins,
+  /\.vercel\.app$/, // Allows any *.vercel.app subdomain
+];
+
+app.use(
+  cors({
+    origin: corsOrigins,
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "x-clerk-user-id", "x-is-admin"],
+    credentials: true,
   })
 );
 app.use(globalLimiter);
