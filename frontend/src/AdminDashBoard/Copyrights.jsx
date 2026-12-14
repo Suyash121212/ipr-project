@@ -105,6 +105,25 @@ export default function Copyrights() {
     setStageUpdateSuccess(null);
   };
 
+  // Fetch a pre-signed URL from the backend then open it.
+  const resolveFileUrl = async (endpoint, fileId) => {
+    const res = await fetch(`${backend_url}/api/files/${endpoint}/${fileId}?isAdmin=true`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data.success || !data.url) throw new Error(data.message || "No URL returned");
+    return data.url;
+  };
+
+  const handleDownloadFile = async (fileId) => {
+    try {
+      const url = await resolveFileUrl("download", fileId);
+      window.open(url, "_blank");
+    } catch (err) {
+      console.error("Download error:", err);
+      alert("Could not download file. Please try again.");
+    }
+  };
+
   const handleCloseModal = () => {
     setShowModal(false);
     setSelectedCopyright(null);
@@ -517,13 +536,11 @@ export default function Copyrights() {
                               <p className="text-slate-500 text-xs">{(file.size / 1024 / 1024).toFixed(2)} MB • {file.mimetype}</p>
                             </div>
                           </div>
-                          <a
-                            href={`${backend_url}/api/files/download/${file._id}?isAdmin=true`}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                          <button
+                            onClick={() => handleDownloadFile(file._id)}
                             className="text-blue-400 hover:text-blue-300 text-xs px-2 py-1 bg-blue-500/20 rounded transition-colors">
                             Download
-                          </a>
+                          </button>
                         </div>
                       ))}
                     </div>

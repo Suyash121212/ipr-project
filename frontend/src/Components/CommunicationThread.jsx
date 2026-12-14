@@ -216,24 +216,43 @@ export default function CommunicationThread({
   };
 
   // ── File actions ────────────────────────────────────────────────────────────
-  const handleDownloadAttachment = (fileId) => {
+  // Fetch a pre-signed URL then open it.
+  const resolveFileUrl = async (endpoint, fileId) => {
     const params = isAdmin
       ? "isAdmin=true"
       : `clerkUserId=${encodeURIComponent(clerkUserId || "")}`;
-    window.open(`${backend_url}/api/files/download/${fileId}?${params}`, "_blank");
+    const res = await fetch(`${backend_url}/api/files/${endpoint}/${fileId}?${params}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data.success || !data.url) throw new Error(data.message || "No URL returned");
+    return data.url;
   };
 
-  const handleViewAttachment = (file) => {
-    const params = isAdmin
-      ? "isAdmin=true"
-      : `clerkUserId=${encodeURIComponent(clerkUserId || "")}`;
-    const viewUrl = `${backend_url}/api/files/view/${file._id}?${params}`;
-    const ext = (file.originalName || "").split(".").pop()?.toLowerCase();
+  const handleDownloadAttachment = async (fileId) => {
+    try {
+      const url = await resolveFileUrl("download", fileId);
+      window.open(url, "_blank");
+    } catch (err) {
+      console.error("Attachment download error:", err);
+      alert("Could not download file. Please try again.");
+    }
+  };
 
-    if (["doc", "docx"].includes(ext)) {
-      window.open(`https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(viewUrl)}`, "_blank");
-    } else {
-      window.open(viewUrl, "_blank");
+  const handleViewAttachment = async (file) => {
+    try {
+      const url = await resolveFileUrl("view", file._id);
+      const ext = (file.originalName || "").split(".").pop()?.toLowerCase();
+      if (["doc", "docx"].includes(ext)) {
+        window.open(
+          `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(url)}`,
+          "_blank"
+        );
+      } else {
+        window.open(url, "_blank");
+      }
+    } catch (err) {
+      console.error("Attachment view error:", err);
+      alert("Could not open file. Please try again.");
     }
   };
 

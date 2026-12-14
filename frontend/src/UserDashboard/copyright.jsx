@@ -152,34 +152,43 @@ export default function DashboardCopyright() {
     } catch { alert('Error deleting copyright application'); }
   };
 
-  const handleDownload = (file) => {
-    if (!file?._id) {
-      alert("File not available for download");
-      return;
-    }
-    const clerkUserId = user?.id || "";
-    window.open(
-      `${backend_url}/api/files/download/${file._id}?clerkUserId=${encodeURIComponent(clerkUserId)}`,
-      "_blank"
-    );
+  // Fetch a pre-signed URL from the backend then open it.
+  const resolveFileUrl = async (endpoint, fileId) => {
+    const params = `clerkUserId=${encodeURIComponent(user?.id || "")}`;
+    const res = await fetch(`${backend_url}/api/files/${endpoint}/${fileId}?${params}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data.success || !data.url) throw new Error(data.message || "No URL returned");
+    return data.url;
   };
 
-  const handleView = (file) => {
-    if (!file?._id) {
-      alert("File not available for preview");
-      return;
+  const handleDownload = async (file) => {
+    if (!file?._id) { alert("File not available for download"); return; }
+    try {
+      const url = await resolveFileUrl("download", file._id);
+      window.open(url, "_blank");
+    } catch (err) {
+      console.error("Download error:", err);
+      alert("Could not download file. Please try again.");
     }
-    const clerkUserId = user?.id || "";
-    const viewUrl = `${backend_url}/api/files/view/${file._id}?clerkUserId=${encodeURIComponent(clerkUserId)}`;
-    const extension = file.originalName?.split(".").pop()?.toLowerCase();
+  };
 
-    if (["doc", "docx"].includes(extension)) {
-      window.open(
-        `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(viewUrl)}`,
-        "_blank"
-      );
-    } else {
-      window.open(viewUrl, "_blank");
+  const handleView = async (file) => {
+    if (!file?._id) { alert("File not available for preview"); return; }
+    try {
+      const url = await resolveFileUrl("view", file._id);
+      const ext = (file.originalName || "").split(".").pop()?.toLowerCase();
+      if (["doc", "docx"].includes(ext)) {
+        window.open(
+          `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(url)}`,
+          "_blank"
+        );
+      } else {
+        window.open(url, "_blank");
+      }
+    } catch (err) {
+      console.error("View error:", err);
+      alert("Could not open file. Please try again.");
     }
   };
 

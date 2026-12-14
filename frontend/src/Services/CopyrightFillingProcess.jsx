@@ -332,13 +332,21 @@ export default function CopyrightFillingProcess() {
     }));
   };
 
-  const downloadSampleDocument = () => {
-    const link = document.createElement('a');
-    link.href = '/samples/copyright-format-sample.docx';
-    link.download = 'Copyright_Format_Sample.docx';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const downloadSampleDocument = async () => {
+    try {
+      const res = await fetch(`${backend_url}/api/files/samples/copyright-format`);
+      const data = await res.json();
+      if (!data.success || !data.url) throw new Error(data.message || 'No URL returned');
+      const link = document.createElement('a');
+      link.href = data.url;
+      link.download = 'Copyright_Format_Sample.docx';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (err) {
+      console.error('Sample download error:', err);
+      alert('Could not download sample. Please try again.');
+    }
   };
 
   const API_BASE = `${backend_url}/api`;

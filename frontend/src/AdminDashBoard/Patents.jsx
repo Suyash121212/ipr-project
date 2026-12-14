@@ -240,33 +240,40 @@ export default function Patents() {
   const formatDate = (d) => new Date(d).toLocaleDateString();
 
 
-  const handleViewFile = (file) => {
-    if (!file?._id) {
-      alert("File not available");
-      return;
-    }
-    const viewUrl = `${backend_url}/api/files/view/${file._id}?isAdmin=true`;
-    const extension = file.originalName?.split(".").pop()?.toLowerCase();
+  // Fetch a pre-signed URL from the backend then open it.
+  const resolveFileUrl = async (endpoint, fileId) => {
+    const res = await fetch(`${backend_url}/api/files/${endpoint}/${fileId}?isAdmin=true`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data.success || !data.url) throw new Error(data.message || "No URL returned");
+    return data.url;
+  };
 
-    if (["doc", "docx"].includes(extension)) {
-      window.open(
-        `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(viewUrl)}`,
-        "_blank"
-      );
-    } else {
-      window.open(viewUrl, "_blank");
+  const handleViewFile = async (file) => {
+    if (!file?._id) { alert("File not available"); return; }
+    try {
+      const url = await resolveFileUrl("view", file._id);
+      const ext = (file.originalName || "").split(".").pop()?.toLowerCase();
+      if (["doc", "docx"].includes(ext)) {
+        window.open(`https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(url)}`, "_blank");
+      } else {
+        window.open(url, "_blank");
+      }
+    } catch (err) {
+      console.error("View error:", err);
+      alert("Could not open file. Please try again.");
     }
   };
 
-  const handleDownloadFile = (patent, file) => {
-    if (!file?._id) {
-      alert("File not available for download");
-      return;
+  const handleDownloadFile = async (patent, file) => {
+    if (!file?._id) { alert("File not available for download"); return; }
+    try {
+      const url = await resolveFileUrl("download", file._id);
+      window.open(url, "_blank");
+    } catch (err) {
+      console.error("Download error:", err);
+      alert("Could not download file. Please try again.");
     }
-    window.open(
-      `${backend_url}/api/files/download/${file._id}?isAdmin=true`,
-      "_blank"
-    );
   };
 
   if (error) return (

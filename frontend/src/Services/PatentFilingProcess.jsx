@@ -18,13 +18,21 @@ import { useUser } from '@clerk/clerk-react';
 
 const API_BASE_URL = `${backend_url}/api`;
 
-const downloadSampleDocument = () => {
-  const link = document.createElement('a');
-  link.href = 'Patent Format.docx';
-  link.download = 'Patent_Format_Sample.docx';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+const downloadSampleDocument = async () => {
+  try {
+    const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/files/samples/patent-format`);
+    const data = await res.json();
+    if (!data.success || !data.url) throw new Error(data.message || 'No URL returned');
+    const link = document.createElement('a');
+    link.href = data.url;
+    link.download = 'Patent_Format_Sample.docx';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } catch (err) {
+    console.error('Sample download error:', err);
+    alert('Could not download sample. Please try again.');
+  }
 };
 
 const emptyApplicant = () => ({ name: '', email: '', phone: '', address: '' });
