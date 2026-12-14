@@ -1,11 +1,10 @@
 const express = require('express');
 const router = express.Router();
-const path = require('path');
-const fs = require('fs');
 const Consultation = require('../models/Consultation');
-const { uploadCommunications, buildFileMeta, handleMulterError } = require('../middleware/upload');
+const { uploadCommunications, handleMulterError } = require('../middleware/upload');
+const { uploadToS3 } = require('../config/s3');
 
-// Use shared upload middleware (stores to storage/communications/)
+// Use shared upload middleware (buffers files in memory for S3 upload)
 const upload = uploadCommunications;
 
 // @route   POST /api/consultations
@@ -29,15 +28,6 @@ router.post('/', upload.array('files', 10), async (req, res) => {
 
     // Validate required fields
     if (!fullName || !email || !phone || !workType || !description || !consultationType || !preferredDate || !preferredTime || !clerkUserId) {
-      // Delete uploaded files if validation fails
-      if (req.files && req.files.length > 0) {
-        req.files.forEach(file => {
-          if (fs.existsSync(file.path)) {
-            fs.unlinkSync(file.path);
-          }
-        });
-      }
-
       return res.status(400).json({
         success: false,
         message: 'All required fields must be provided',
@@ -55,16 +45,22 @@ router.post('/', upload.array('files', 10), async (req, res) => {
       });
     }
 
-    // Process uploaded files (stored in storage/communications/)
-    const uploadedFiles = req.files
-      ? req.files.map((file) => ({
-          fileName: file.filename,
-          originalName: file.originalname,
-          filePath: `storage/communications/${file.filename}`,
-          fileSize: file.size,
-          mimeType: file.mimetype,
-          uploadedAt: new Date(),
-        }))
+    // Process uploaded files — upload each buffer to S3
+    const uploadedFiles = req.files && req.files.length > 0
+      ? await Promise.all(
+          req.files.map(async (file) => {
+            const meta = await uploadToS3(file.buffer, file.originalname, "consultations", file.mimetype);
+            return {
+              fileName:     meta.fileName,
+              originalName: meta.originalName,
+              s3Key:        meta.s3Key,
+              s3Bucket:     meta.s3Bucket,
+              fileSize:     meta.size,
+              mimeType:     meta.mimetype,
+              uploadedAt:   meta.uploadDate,
+            };
+          })
+        )
       : [];
 
     // Get client IP and User Agent
@@ -123,15 +119,6 @@ router.post('/', upload.array('files', 10), async (req, res) => {
 
   } catch (error) {
     console.error('Error creating consultation:', error);
-
-    // Delete uploaded files if consultation creation failed
-    if (req.files) {
-      req.files.forEach(file => {
-        if (fs.existsSync(file.path)) {
-          fs.unlinkSync(file.path);
-        }
-      });
-    }
 
     // Handle validation errors
     if (error.name === 'ValidationError') {

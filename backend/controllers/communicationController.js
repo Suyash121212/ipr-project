@@ -12,14 +12,12 @@
  *   clerkUserId / isAdmin passed via query or x- headers.
  */
 
-const path = require("path");
-const fs = require("fs");
 const mongoose = require("mongoose");
 const Communication = require("../models/Communication");
 const Notification = require("../models/Notification");
 const Patent = require("../models/Patent");
 const Copyright = require("../models/Copyright");
-const { buildFileMeta } = require("../middleware/upload");
+const { uploadToS3 } = require("../config/s3");
 
 // ─────────────────────────────────────────────────
 // Helpers
@@ -72,14 +70,11 @@ const sendMessage = async (req, res) => {
 
     // Validate application type
     if (!["PATENT", "COPYRIGHT"].includes(applicationType)) {
-      // clean up any uploaded files
-      req.files?.forEach((f) => { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); });
       return res.status(400).json({ success: false, message: "Invalid applicationType. Must be PATENT or COPYRIGHT." });
     }
 
     // Validate applicationId
     if (!applicationId || !mongoose.Types.ObjectId.isValid(applicationId)) {
-      req.files?.forEach((f) => { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); });
       return res.status(400).json({ success: false, message: "Invalid applicationId." });
     }
 
@@ -93,17 +88,30 @@ const sendMessage = async (req, res) => {
     // Verify ownership
     const ownership = await verifyApplicationOwnership(applicationId, applicationType, clerkUserId, isAdmin);
     if (!ownership.ok) {
-      req.files?.forEach((f) => { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); });
       return res.status(ownership.reason === "Application not found" ? 404 : 403)
         .json({ success: false, message: ownership.reason });
     }
 
-    // Build attachment metadata
-    const attachments = (req.files || []).map((f) => buildFileMeta(f, "communications"));
+    // Upload all attachments to S3 in parallel
+    const attachments = hasFiles
+      ? await Promise.all(
+          req.files.map((f) =>
+            uploadToS3(f.buffer, f.originalname, "communications", f.mimetype).then((meta) => ({
+              fileName:     meta.fileName,
+              originalName: meta.originalName,
+              s3Key:        meta.s3Key,
+              s3Bucket:     meta.s3Bucket,
+              mimetype:     meta.mimetype,
+              size:         meta.size,
+              uploadedAt:   meta.uploadDate,
+            }))
+          )
+        )
+      : [];
 
     // Determine sender
     const senderRole = isAdmin ? "ADMIN" : "USER";
-    const senderId = isAdmin ? "ADMIN" : clerkUserId;
+    const senderId   = isAdmin ? "ADMIN" : clerkUserId;
 
     const comm = await Communication.create({
       applicationId,
@@ -119,7 +127,6 @@ const sendMessage = async (req, res) => {
     // ── Create notification for the OTHER party ──
     try {
       if (isAdmin) {
-        // Admin sent → notify the user
         await Notification.create({
           clerkUserId: ownership.ownerClerkUserId,
           title: "New message from Admin",
@@ -131,8 +138,6 @@ const sendMessage = async (req, res) => {
           communicationId: comm._id,
         });
       }
-      // User-sent notifications (for admin) are not stored per-user
-      // since admin is not a Clerk user. Admin sees all messages on refresh.
     } catch (notifErr) {
       console.error("Notification creation error (non-fatal):", notifErr.message);
     }
@@ -140,7 +145,6 @@ const sendMessage = async (req, res) => {
     return res.status(201).json({ success: true, data: comm });
   } catch (err) {
     console.error("sendMessage error:", err);
-    req.files?.forEach((f) => { try { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch {} });
     return res.status(500).json({ success: false, message: "Failed to send message." });
   }
 };

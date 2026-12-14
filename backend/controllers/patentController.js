@@ -1,7 +1,5 @@
-const path = require("path");
-const fs = require("fs");
 const Patent = require("../models/Patent");
-const { buildFileMeta } = require("../middleware/upload");
+const { uploadToS3, getPresignedUrl } = require("../config/s3");
 
 // ──────────────────────────────────────────────
 // STATS & ADMIN
@@ -397,9 +395,6 @@ const uploadTechnicalDrawings = async (req, res) => {
   try {
     const patent = await Patent.findOne({ _id: req.params.id, isDeleted: false });
     if (!patent) {
-      req.files?.forEach((file) => {
-        if (fs.existsSync(file.path)) fs.unlinkSync(file.path);
-      });
       return res
         .status(404)
         .json({ success: false, message: "Patent application not found" });
@@ -409,7 +404,12 @@ const uploadTechnicalDrawings = async (req, res) => {
       return res.status(400).json({ success: false, message: "No files uploaded" });
     }
 
-    const drawings = req.files.map((file) => buildFileMeta(file, "patents"));
+    // Upload every file to S3 in parallel, then push the returned meta into the patent
+    const drawings = await Promise.all(
+      req.files.map((file) =>
+        uploadToS3(file.buffer, file.originalname, "patents", file.mimetype)
+      )
+    );
     patent.technicalDrawings.push(...drawings);
     await patent.save();
 
@@ -420,9 +420,6 @@ const uploadTechnicalDrawings = async (req, res) => {
     });
   } catch (error) {
     console.error("Error uploading technical drawings:", error);
-    req.files?.forEach((file) => {
-      if (fs.existsSync(file.path)) fs.unlinkSync(file.path);
-    });
     res.status(500).json({
       success: false,
       message: "Failed to upload technical drawings",
@@ -435,9 +432,6 @@ const uploadSupportingDocuments = async (req, res) => {
   try {
     const patent = await Patent.findOne({ _id: req.params.id, isDeleted: false });
     if (!patent) {
-      req.files?.forEach((file) => {
-        if (fs.existsSync(file.path)) fs.unlinkSync(file.path);
-      });
       return res
         .status(404)
         .json({ success: false, message: "Patent application not found" });
@@ -447,7 +441,12 @@ const uploadSupportingDocuments = async (req, res) => {
       return res.status(400).json({ success: false, message: "No files uploaded" });
     }
 
-    const documents = req.files.map((file) => buildFileMeta(file, "patents"));
+    // Upload every file to S3 in parallel
+    const documents = await Promise.all(
+      req.files.map((file) =>
+        uploadToS3(file.buffer, file.originalname, "patents", file.mimetype)
+      )
+    );
     patent.supportingDocuments.push(...documents);
     await patent.save();
 
@@ -458,9 +457,6 @@ const uploadSupportingDocuments = async (req, res) => {
     });
   } catch (error) {
     console.error("Error uploading supporting documents:", error);
-    req.files?.forEach((file) => {
-      if (fs.existsSync(file.path)) fs.unlinkSync(file.path);
-    });
     res.status(500).json({
       success: false,
       message: "Failed to upload supporting documents",
@@ -550,22 +546,24 @@ const downloadFile = async (req, res) => {
       return res.status(404).json({ success: false, message: "File not found" });
     }
 
-    const filePath = file.filePath || file.path;
-    if (!filePath) {
-      return res
-        .status(404)
-        .json({ success: false, message: "File path not recorded" });
+    // ── S3 file (new uploads) ──
+    if (file.s3Key) {
+      const url = await getPresignedUrl(file.s3Key, 900); // 15-min link
+      return res.json({ success: true, url, fileName: file.originalName });
     }
 
+    // ── Legacy local-disk file ──
+    const path = require("path");
+    const fs   = require("fs");
+    const filePath = file.filePath;
+    if (!filePath) {
+      return res.status(404).json({ success: false, message: "File path not recorded" });
+    }
     const absolute = path.resolve(path.join(__dirname, "..", filePath));
     if (!fs.existsSync(absolute)) {
-      return res
-        .status(404)
-        .json({ success: false, message: "File not found on disk" });
+      return res.status(404).json({ success: false, message: "File not found on disk" });
     }
-
-    const originalName = file.originalName || file.fileName || "download";
-    return res.download(absolute, originalName);
+    return res.download(absolute, file.originalName || file.fileName || "download");
   } catch (error) {
     console.error("Download error:", error.message);
     res.status(500).json({

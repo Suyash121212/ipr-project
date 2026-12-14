@@ -1,276 +1,203 @@
 /**
  * fileController.js
  *
- * Secure file download and preview endpoints.
- * - Files are NEVER exposed via static middleware.
- * - Every request validates the file exists in MongoDB before serving.
- * - Admin can access all files; users can access only their own files.
+ * Secure file access endpoints — now backed by S3.
+ *
+ * Both endpoints look up the file record in MongoDB, verify ownership,
+ * then return a 15-minute pre-signed S3 URL.  The browser fetches the
+ * file directly from S3 — the Express server never streams the bytes.
+ *
+ * Legacy local-disk files (uploaded before the S3 migration) are still
+ * served the old way (res.download / res.sendFile) so nothing breaks.
  *
  * Routes registered in routes/files.js:
- *   GET /api/files/download/:fileId   → download (Content-Disposition: attachment)
- *   GET /api/files/view/:fileId       → inline view (PDFs, images)
+ *   GET /api/files/download/:fileId   → { success, url, fileName }
+ *   GET /api/files/view/:fileId       → { success, url, fileName }
  */
 
 const path = require("path");
-const fs = require("fs");
-const Patent = require("../models/Patent");
-const Copyright = require("../models/Copyright");
-const Consultation = require("../models/Consultation");
+const fs   = require("fs");
+const Patent        = require("../models/Patent");
+const Copyright     = require("../models/Copyright");
+const Consultation  = require("../models/Consultation");
 const Communication = require("../models/Communication");
-const { STORAGE_ROOT } = require("../middleware/upload");
+const { getPresignedUrl } = require("../config/s3");
 
 // ──────────────────────────────────────────────
-// Helpers
+// findFileRecord — search all models for a file subdoc
 // ──────────────────────────────────────────────
 
-/**
- * Resolve the absolute filesystem path from the stored relative filePath.
- * Stored as: "storage/patents/1718952000-Signed_Form1.pdf"
- * Resolved to: /var/www/backend/storage/patents/...
- *
- * Path-traversal protection: we normalize the path and ensure it starts
- * with the STORAGE_ROOT prefix before serving.
- */
-function resolveFilePath(relativeFilePath) {
-  // Remove any leading slash or "../" sequences
-  const safe = relativeFilePath.replace(/^[/\\]+/, "").replace(/\.\./g, "");
-  const absolute = path.resolve(path.join(__dirname, "..", safe));
-  const storageRoot = path.resolve(STORAGE_ROOT);
-
-  // Guard against path traversal
-  if (!absolute.startsWith(storageRoot)) {
-    return null;
-  }
-  return absolute;
-}
-
-/**
- * Search all models for a file record matching the given MongoDB subdoc _id.
- * Returns { file, ownerClerkUserId, modelName } or null.
- */
 async function findFileRecord(fileId) {
-  // ── Patent drawings / supporting docs ──
+  // ── Patent ──
   const patent = await Patent.findOne({
     $or: [
-      { "technicalDrawings._id": fileId },
+      { "technicalDrawings._id":   fileId },
       { "supportingDocuments._id": fileId },
     ],
   }).lean();
 
   if (patent) {
     const file =
-      (patent.technicalDrawings || []).find(
-        (f) => f._id.toString() === fileId
-      ) ||
-      (patent.supportingDocuments || []).find(
-        (f) => f._id.toString() === fileId
-      );
-    return { file, ownerClerkUserId: patent.clerkUserId, modelName: "Patent" };
+      (patent.technicalDrawings  || []).find((f) => f._id.toString() === fileId) ||
+      (patent.supportingDocuments || []).find((f) => f._id.toString() === fileId);
+    return { file, ownerClerkUserId: patent.clerkUserId };
   }
 
-  // ── Copyright files ──
-  const copyright = await Copyright.findOne({
-    "files._id": fileId,
-  }).lean();
-
+  // ── Copyright ──
+  const copyright = await Copyright.findOne({ "files._id": fileId }).lean();
   if (copyright) {
-    const file = (copyright.files || []).find(
-      (f) => f._id.toString() === fileId
-    );
-    return {
-      file,
-      ownerClerkUserId: copyright.clerkUserId,
-      modelName: "Copyright",
-    };
+    const file = (copyright.files || []).find((f) => f._id.toString() === fileId);
+    return { file, ownerClerkUserId: copyright.clerkUserId };
   }
 
-  // ── Consultation uploaded files ──
-  const consultation = await Consultation.findOne({
-    "uploadedFiles._id": fileId,
-  }).lean();
-
+  // ── Consultation ──
+  const consultation = await Consultation.findOne({ "uploadedFiles._id": fileId }).lean();
   if (consultation) {
-    const file = (consultation.uploadedFiles || []).find(
-      (f) => f._id.toString() === fileId
-    );
-    // Normalise field names — Consultation uses fileSize/mimeType
-    if (file) {
-      const normalised = {
-        ...file,
-        size: file.size || file.fileSize,
-        mimetype: file.mimetype || file.mimeType,
-        originalName: file.originalName || file.fileName,
+    const raw = (consultation.uploadedFiles || []).find((f) => f._id.toString() === fileId);
+    if (raw) {
+      // Normalise field names (Consultation uses fileSize/mimeType)
+      const file = {
+        ...raw,
+        size:         raw.size     || raw.fileSize,
+        mimetype:     raw.mimetype || raw.mimeType,
+        originalName: raw.originalName || raw.fileName,
       };
-      return {
-        file: normalised,
-        ownerClerkUserId: consultation.clerkUserId,
-        modelName: "Consultation",
-      };
+      return { file, ownerClerkUserId: consultation.clerkUserId };
     }
   }
 
-  // ── Communication attachments ──
-  const communication = await Communication.findOne({
-    "attachments._id": fileId,
-  }).lean();
-
-  if (communication) {
-    const file = (communication.attachments || []).find(
-      (f) => f._id.toString() === fileId
-    );
-    if (file) {
-      return {
-        file,
-        ownerClerkUserId: communication.clerkUserId,
-        modelName: "Communication",
-      };
-    }
+  // ── Communication attachment ──
+  const comm = await Communication.findOne({ "attachments._id": fileId }).lean();
+  if (comm) {
+    const file = (comm.attachments || []).find((f) => f._id.toString() === fileId);
+    if (file) return { file, ownerClerkUserId: comm.clerkUserId };
   }
 
   return null;
 }
 
+// ──────────────────────────────────────────────
+// Identity helper
+// ──────────────────────────────────────────────
 
-/**
- * Simple auth helper — reads clerkUserId + isAdmin from query or body.
- * In production you would verify a JWT or session cookie here.
- */
 function getCallerIdentity(req) {
   const clerkUserId =
     req.query.clerkUserId || req.headers["x-clerk-user-id"] || null;
   const isAdmin =
-    req.query.isAdmin === "true" ||
-    req.headers["x-is-admin"] === "true" ||
-    false;
+    req.query.isAdmin === "true" || req.headers["x-is-admin"] === "true" || false;
   return { clerkUserId, isAdmin };
 }
 
 // ──────────────────────────────────────────────
-// Download endpoint
+// Legacy local-disk fallback
+// Kept for files uploaded before S3 migration.
 // ──────────────────────────────────────────────
+
+function legacyAbsolutePath(filePath) {
+  const safe     = filePath.replace(/^[/\\]+/, "").replace(/\.\./g, "");
+  const absolute = path.resolve(path.join(__dirname, "..", safe));
+  // Basic traversal guard — must stay inside the backend folder
+  const backendRoot = path.resolve(path.join(__dirname, ".."));
+  if (!absolute.startsWith(backendRoot)) return null;
+  return absolute;
+}
+
+// ──────────────────────────────────────────────
+// Shared core — used by both download and view
+// ──────────────────────────────────────────────
+
+async function resolveFileAccess(req, res) {
+  const { fileId } = req.params;
+
+  if (!fileId || fileId.length < 10) {
+    res.status(400).json({ success: false, message: "Invalid file ID" });
+    return null;
+  }
+
+  const result = await findFileRecord(fileId);
+  if (!result?.file) {
+    res.status(404).json({ success: false, message: "File not found" });
+    return null;
+  }
+
+  const { file, ownerClerkUserId } = result;
+  const { clerkUserId, isAdmin }   = getCallerIdentity(req);
+
+  if (!isAdmin && clerkUserId && clerkUserId !== ownerClerkUserId) {
+    res.status(403).json({ success: false, message: "Access denied" });
+    return null;
+  }
+
+  return file;
+}
+
+// ──────────────────────────────────────────────
+// GET /api/files/download/:fileId
+// ──────────────────────────────────────────────
+
 const downloadFile = async (req, res) => {
   try {
-    const { fileId } = req.params;
+    const file = await resolveFileAccess(req, res);
+    if (!file) return; // response already sent
 
-    if (!fileId || fileId.length < 10) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Invalid file ID" });
+    const originalName = file.originalName || file.fileName || "download";
+
+    // ── S3 file ──
+    if (file.s3Key) {
+      const url = await getPresignedUrl(file.s3Key, 900); // 15 min
+      return res.json({ success: true, url, fileName: originalName });
     }
 
-    const result = await findFileRecord(fileId);
-
-    if (!result || !result.file) {
-      return res
-        .status(404)
-        .json({ success: false, message: "File not found" });
-    }
-
-    const { file, ownerClerkUserId } = result;
-    const { clerkUserId, isAdmin } = getCallerIdentity(req);
-
-    // Ownership check: admin can access all, user only their own
-    if (!isAdmin && clerkUserId && clerkUserId !== ownerClerkUserId) {
-      return res
-        .status(403)
-        .json({ success: false, message: "Access denied" });
-    }
-
-    // Resolve absolute path and guard against traversal
-    const filePath = file.filePath || file.path;
+    // ── Legacy local file ──
+    const filePath = file.filePath;
     if (!filePath) {
-      return res
-        .status(404)
-        .json({ success: false, message: "File path not recorded" });
+      return res.status(404).json({ success: false, message: "File path not recorded" });
     }
-
-    const absolutePath = resolveFilePath(filePath);
-    if (!absolutePath) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Invalid file path" });
+    const absolute = legacyAbsolutePath(filePath);
+    if (!absolute || !fs.existsSync(absolute)) {
+      return res.status(404).json({ success: false, message: "File not found on disk" });
     }
-
-    if (!fs.existsSync(absolutePath)) {
-      return res
-        .status(404)
-        .json({ success: false, message: "File not found on disk" });
-    }
-
-    const originalName =
-      file.originalName || file.originalname || file.fileName || "download";
-
     res.setHeader(
       "Content-Disposition",
       `attachment; filename="${encodeURIComponent(originalName)}"`
     );
-    return res.download(absolutePath, originalName);
+    return res.download(absolute, originalName);
   } catch (error) {
     console.error("File download error:", error);
-    return res
-      .status(500)
-      .json({ success: false, message: "Failed to download file" });
+    return res.status(500).json({ success: false, message: "Failed to download file" });
   }
 };
 
 // ──────────────────────────────────────────────
-// View / preview endpoint (inline)
+// GET /api/files/view/:fileId
 // ──────────────────────────────────────────────
+
 const viewFile = async (req, res) => {
   try {
-    const { fileId } = req.params;
+    const file = await resolveFileAccess(req, res);
+    if (!file) return; // response already sent
 
-    if (!fileId || fileId.length < 10) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Invalid file ID" });
+    const originalName = file.originalName || file.fileName || "file";
+
+    // ── S3 file — return a pre-signed URL for inline viewing ──
+    if (file.s3Key) {
+      const url = await getPresignedUrl(file.s3Key, 900);
+      return res.json({ success: true, url, fileName: originalName });
     }
 
-    const result = await findFileRecord(fileId);
-
-    if (!result || !result.file) {
-      return res
-        .status(404)
-        .json({ success: false, message: "File not found" });
-    }
-
-    const { file, ownerClerkUserId } = result;
-    const { clerkUserId, isAdmin } = getCallerIdentity(req);
-
-    // Ownership check
-    if (!isAdmin && clerkUserId && clerkUserId !== ownerClerkUserId) {
-      return res
-        .status(403)
-        .json({ success: false, message: "Access denied" });
-    }
-
-    const filePath = file.filePath || file.path;
+    // ── Legacy local file ──
+    const filePath = file.filePath;
     if (!filePath) {
-      return res
-        .status(404)
-        .json({ success: false, message: "File path not recorded" });
+      return res.status(404).json({ success: false, message: "File path not recorded" });
     }
-
-    const absolutePath = resolveFilePath(filePath);
-    if (!absolutePath) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Invalid file path" });
+    const absolute = legacyAbsolutePath(filePath);
+    if (!absolute || !fs.existsSync(absolute)) {
+      return res.status(404).json({ success: false, message: "File not found on disk" });
     }
-
-    if (!fs.existsSync(absolutePath)) {
-      return res
-        .status(404)
-        .json({ success: false, message: "File not found on disk" });
-    }
-
-    // Use sendFile for inline viewing (browser handles PDF/image natively)
-    return res.sendFile(absolutePath);
+    return res.sendFile(absolute);
   } catch (error) {
     console.error("File view error:", error);
-    return res
-      .status(500)
-      .json({ success: false, message: "Failed to view file" });
+    return res.status(500).json({ success: false, message: "Failed to view file" });
   }
 };
 

@@ -2,11 +2,15 @@ const mongoose = require("mongoose");
 
 const attachmentSchema = new mongoose.Schema(
   {
-    fileName: { type: String, required: true },
+    fileName:     { type: String, required: true },
     originalName: { type: String, required: true },
-    filePath: { type: String, required: true },
+    // S3 storage fields (new)
+    s3Key:    { type: String, default: null }, // e.g. "communications/1234-file.pdf"
+    s3Bucket: { type: String, default: null }, // e.g. "ipr-docs"
+    // Local-disk path — kept for records created before S3 migration
+    filePath: { type: String, default: null },
     mimetype: { type: String },
-    size: { type: Number },
+    size:     { type: Number },
     uploadedAt: { type: Date, default: Date.now },
   },
   { _id: true }

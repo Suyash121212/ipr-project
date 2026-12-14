@@ -1,7 +1,5 @@
-const path = require("path");
-const fs = require("fs");
 const Copyright = require("../models/Copyright");
-const { buildFileMeta } = require("../middleware/upload");
+const { uploadToS3, getPresignedUrl } = require("../config/s3");
 
 // ──────────────────────────────────────────────
 // STATS
@@ -397,7 +395,6 @@ const uploadPrimaryFile = async (req, res) => {
   try {
     const copyright = await Copyright.findOne({ _id: req.params.id, isDeleted: false });
     if (!copyright) {
-      if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
       return res.status(404).json({ success: false, message: "Copyright application not found" });
     }
 
@@ -405,7 +402,15 @@ const uploadPrimaryFile = async (req, res) => {
       return res.status(400).json({ success: false, message: "No file uploaded" });
     }
 
-    const fileMeta = buildFileMeta(req.file, "copyrights");
+    // Upload buffer to S3
+    const fileMeta = await uploadToS3(
+      req.file.buffer,
+      req.file.originalname,
+      "copyrights",
+      req.file.mimetype
+    );
+
+    // Primary file goes at the front of the array
     copyright.files = [fileMeta, ...copyright.files];
     await copyright.save();
 
@@ -416,7 +421,6 @@ const uploadPrimaryFile = async (req, res) => {
     });
   } catch (error) {
     console.error("[copyright] uploadPrimaryFile error:", error);
-    if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
     res.status(500).json({
       success: false,
       message: "Failed to upload primary file",
@@ -429,7 +433,6 @@ const uploadSupportingDocuments = async (req, res) => {
   try {
     const copyright = await Copyright.findOne({ _id: req.params.id, isDeleted: false });
     if (!copyright) {
-      req.files?.forEach((f) => { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); });
       return res.status(404).json({ success: false, message: "Copyright application not found" });
     }
 
@@ -437,7 +440,10 @@ const uploadSupportingDocuments = async (req, res) => {
       return res.status(400).json({ success: false, message: "No files uploaded" });
     }
 
-    const docs = req.files.map((f) => buildFileMeta(f, "copyrights"));
+    // Upload all files to S3 in parallel
+    const docs = await Promise.all(
+      req.files.map((f) => uploadToS3(f.buffer, f.originalname, "copyrights", f.mimetype))
+    );
     copyright.files.push(...docs);
     await copyright.save();
 
@@ -448,7 +454,6 @@ const uploadSupportingDocuments = async (req, res) => {
     });
   } catch (error) {
     console.error("[copyright] uploadSupportingDocuments error:", error);
-    req.files?.forEach((f) => { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); });
     res.status(500).json({
       success: false,
       message: "Failed to upload supporting documents",
@@ -547,18 +552,24 @@ const downloadFile = async (req, res) => {
       return res.status(404).json({ success: false, message: "File not found" });
     }
 
-    const filePath = file.filePath || file.path;
+    // ── S3 file (new uploads) ──
+    if (file.s3Key) {
+      const url = await getPresignedUrl(file.s3Key, 900);
+      return res.json({ success: true, url, fileName: file.originalName });
+    }
+
+    // ── Legacy local-disk file ──
+    const path = require("path");
+    const fs   = require("fs");
+    const filePath = file.filePath;
     if (!filePath) {
       return res.status(404).json({ success: false, message: "File path not recorded" });
     }
-
     const absolute = path.resolve(path.join(__dirname, "..", filePath));
     if (!fs.existsSync(absolute)) {
       return res.status(404).json({ success: false, message: "File not found on disk" });
     }
-
-    const originalName = file.originalName || file.fileName || "download";
-    return res.download(absolute, originalName);
+    return res.download(absolute, file.originalName || file.fileName || "download");
   } catch (error) {
     console.error("Copyright download error:", error.message);
     res.status(500).json({

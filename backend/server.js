@@ -4,8 +4,6 @@ const cors = require("cors");
 const helmet = require("helmet");
 const morgan = require("morgan");
 const rateLimit = require("express-rate-limit");
-const path = require("path");
-const fs = require("fs");
 const multer = require("multer");
 require("dotenv").config();
 
@@ -23,29 +21,6 @@ const exportRoutes = require("./routes/export");
 
 const app = express();
 const PORT = process.env.PORT || 3001;
-
-// ──────────────────────────────────────────────
-// Ensure local storage folders exist on startup
-// upload middleware also does this, but we do it
-// here too so the server fails fast if disk is full
-// ──────────────────────────────────────────────
-const STORAGE_ROOT = path.join(__dirname, "storage");
-const STORAGE_DIRS = [
-  "patents",
-  "copyrights",
-  "communications",
-  "certificates",
-  "profile-images",
-  "temp",
-];
-
-STORAGE_DIRS.forEach((dir) => {
-  const fullPath = path.join(STORAGE_ROOT, dir);
-  if (!fs.existsSync(fullPath)) {
-    fs.mkdirSync(fullPath, { recursive: true });
-    console.log(`📁 Created storage directory: ${fullPath}`);
-  }
-});
 
 // ──────────────────────────────────────────────
 // Rate limiting
@@ -224,7 +199,7 @@ process.on("SIGINT", gracefulShutdown("SIGINT"));
 
 const server = app.listen(PORT, () => {
   console.log(`🚀 Server running on port ${PORT}`);
-  console.log(`📁 Local storage: ${STORAGE_ROOT}`);
+  console.log(`☁️  File storage: AWS S3 (${process.env.AWS_S3_BUCKET_NAME})`);
   console.log(`📧 Email OTP active`);
 });
 

@@ -2,7 +2,10 @@ const mongoose = require("mongoose");
 const Counter = require("../models/counterModel");
 
 // ──────────────────────────────────────────────
-// Local file metadata sub-schema (replaces Cloudinary fields)
+// File metadata sub-schema
+// New uploads use s3Key + s3Bucket (S3 storage).
+// filePath is kept for backward-compatibility with
+// any records that were saved to local disk before migration.
 // ──────────────────────────────────────────────
 const documentSchema = new mongoose.Schema({
   fileName: {
@@ -12,9 +15,19 @@ const documentSchema = new mongoose.Schema({
   originalName: {
     type: String,
   },
+  // S3 storage fields (new)
+  s3Key: {
+    type: String,       // e.g. "copyrights/1234567890-myfile.pdf"
+    default: null,
+  },
+  s3Bucket: {
+    type: String,       // e.g. "ipr-docs"
+    default: null,
+  },
+  // Local-disk path — kept for records created before S3 migration
   filePath: {
     type: String,
-    required: true,
+    default: null,
   },
   mimetype: {
     type: String,
