@@ -261,6 +261,54 @@ router.get('/user/:clerkUserId/:consultationId', async (req, res) => {
   }
 });
 
+// @route   GET /api/consultations/stats/overview
+// @desc    Get consultation statistics (excludes soft-deleted)
+// @access  Private
+router.get('/stats/overview', async (req, res) => {
+  try {
+    const base = { isDeleted: false };
+
+    const [
+      totalConsultations,
+      pendingConsultations,
+      confirmedConsultations,
+      completedConsultations,
+      workTypeStats,
+      consultationTypeStats,
+    ] = await Promise.all([
+      Consultation.countDocuments(base),
+      Consultation.countDocuments({ ...base, status: 'pending' }),
+      Consultation.countDocuments({ ...base, status: 'confirmed' }),
+      Consultation.countDocuments({ ...base, status: 'completed' }),
+      Consultation.aggregate([{ $match: base }, { $group: { _id: '$workType', count: { $sum: 1 } } }]),
+      Consultation.aggregate([{ $match: base }, { $group: { _id: '$consultationType', count: { $sum: 1 } } }]),
+    ]);
+
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    const recentConsultations = await Consultation.countDocuments({
+      ...base,
+      createdAt: { $gte: sevenDaysAgo }
+    });
+
+    res.json({
+      success: true,
+      data: {
+        total: totalConsultations,
+        pending: pendingConsultations,
+        confirmed: confirmedConsultations,
+        completed: completedConsultations,
+        recent: recentConsultations,
+        workTypeBreakdown: workTypeStats,
+        consultationTypeBreakdown: consultationTypeStats
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching consultation stats:', error);
+    res.status(500).json({ success: false, message: 'Server error occurred while fetching statistics' });
+  }
+});
+
 // @route   GET /api/consultations
 // @desc    Get all consultations (Admin only) — excludes soft-deleted by default
 // @access  Private
@@ -428,54 +476,6 @@ router.patch('/:id/restore', async (req, res) => {
   } catch (error) {
     console.error('Error restoring consultation:', error);
     res.status(500).json({ success: false, message: 'Server error occurred while restoring consultation' });
-  }
-});
-
-// @route   GET /api/consultations/stats/overview
-// @desc    Get consultation statistics (excludes soft-deleted)
-// @access  Private
-router.get('/stats/overview', async (req, res) => {
-  try {
-    const base = { isDeleted: false };
-
-    const [
-      totalConsultations,
-      pendingConsultations,
-      confirmedConsultations,
-      completedConsultations,
-      workTypeStats,
-      consultationTypeStats,
-    ] = await Promise.all([
-      Consultation.countDocuments(base),
-      Consultation.countDocuments({ ...base, status: 'pending' }),
-      Consultation.countDocuments({ ...base, status: 'confirmed' }),
-      Consultation.countDocuments({ ...base, status: 'completed' }),
-      Consultation.aggregate([{ $match: base }, { $group: { _id: '$workType', count: { $sum: 1 } } }]),
-      Consultation.aggregate([{ $match: base }, { $group: { _id: '$consultationType', count: { $sum: 1 } } }]),
-    ]);
-
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-    const recentConsultations = await Consultation.countDocuments({
-      ...base,
-      createdAt: { $gte: sevenDaysAgo }
-    });
-
-    res.json({
-      success: true,
-      data: {
-        total: totalConsultations,
-        pending: pendingConsultations,
-        confirmed: confirmedConsultations,
-        completed: completedConsultations,
-        recent: recentConsultations,
-        workTypeBreakdown: workTypeStats,
-        consultationTypeBreakdown: consultationTypeStats
-      }
-    });
-  } catch (error) {
-    console.error('Error fetching consultation stats:', error);
-    res.status(500).json({ success: false, message: 'Server error occurred while fetching statistics' });
   }
 });
 
