@@ -121,7 +121,7 @@ export default function UserPatents() {
 
   const handleDownloadCertificate = async (patentId) => {
     try {
-      const res = await fetch(`${backend_url}/api/patent/${patentId}/certificate`);
+      const res = await fetch(`${backend_url}/api/patents/${patentId}/certificate`);
       const data = await res.json();
       if (data.success && data.certificateUrl) window.open(data.certificateUrl, '_blank');
       else alert('Certificate not available yet or still processing');
@@ -131,7 +131,7 @@ export default function UserPatents() {
   const handleDeletePatent = async (patentId) => {
     if (!window.confirm('Are you sure you want to delete this patent application?')) return;
     try {
-      const res = await fetch(`${backend_url}/api/patent/${patentId}`, {
+      const res = await fetch(`${backend_url}/api/patents/${patentId}`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ clerkUserId: user.id }),

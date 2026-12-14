@@ -7,6 +7,16 @@ export default defineConfig({
     tailwindcss(),
     react()
   ],
+  build: {
+    sourcemap: true, // Enable source maps for better error tracking
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+        }
+      }
+    }
+  },
   server: {
     port: 5173,
     proxy: {
