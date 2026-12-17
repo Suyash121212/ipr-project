@@ -420,14 +420,10 @@ const uploadTechnicalDrawings = async (req, res) => {
     });
   } catch (error) {
     console.error("Error uploading technical drawings:", error);
-    // Log the full stack so Render logs show the real cause
-    console.error("Stack:", error.stack);
-    console.error("S3 config — region:", process.env.AWS_REGION, "bucket:", process.env.AWS_S3_BUCKET_NAME, "keyId:", process.env.AWS_ACCESS_KEY_ID?.slice(0,8));
     res.status(500).json({
       success: false,
       message: "Failed to upload technical drawings",
       details: error.message,
-      code: error.Code || error.code || undefined,
     });
   }
 };
@@ -461,13 +457,10 @@ const uploadSupportingDocuments = async (req, res) => {
     });
   } catch (error) {
     console.error("Error uploading supporting documents:", error);
-    console.error("Stack:", error.stack);
-    console.error("S3 config — region:", process.env.AWS_REGION, "bucket:", process.env.AWS_S3_BUCKET_NAME, "keyId:", process.env.AWS_ACCESS_KEY_ID?.slice(0,8));
     res.status(500).json({
       success: false,
       message: "Failed to upload supporting documents",
       details: error.message,
-      code: error.Code || error.code || undefined,
     });
   }
 };

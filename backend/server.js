@@ -146,59 +146,6 @@ app.get("/", (req, res) => {
 });
 
 // ──────────────────────────────────────────────
-// S3 connectivity debug — remove after confirming live upload works
-// Hit GET /api/debug/s3 on the production URL to test credentials
-// ──────────────────────────────────────────────
-app.get("/api/debug/s3", async (req, res) => {
-  try {
-    const { S3Client, PutObjectCommand, DeleteObjectCommand } = require("@aws-sdk/client-s3");
-    const s3 = new S3Client({
-      region: process.env.AWS_REGION,
-      credentials: {
-        accessKeyId:     process.env.AWS_ACCESS_KEY_ID,
-        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-      },
-    });
-
-    const testKey = `debug/connectivity-test-${Date.now()}.txt`;
-
-    // Write a tiny test object
-    await s3.send(new PutObjectCommand({
-      Bucket:      process.env.AWS_S3_BUCKET_NAME,
-      Key:         testKey,
-      Body:        Buffer.from("connectivity-ok"),
-      ContentType: "text/plain",
-    }));
-
-    // Clean it up immediately
-    await s3.send(new DeleteObjectCommand({
-      Bucket: process.env.AWS_S3_BUCKET_NAME,
-      Key:    testKey,
-    }));
-
-    return res.json({
-      success: true,
-      message: "S3 connectivity OK — PutObject and DeleteObject both succeeded",
-      region: process.env.AWS_REGION,
-      bucket: process.env.AWS_S3_BUCKET_NAME,
-      keyId:  process.env.AWS_ACCESS_KEY_ID?.slice(0, 8) + "...",
-    });
-  } catch (err) {
-    return res.status(500).json({
-      success: false,
-      message: "S3 connectivity FAILED",
-      error:   err.message,
-      code:    err.Code || err.code,
-      region:  process.env.AWS_REGION   || "NOT SET",
-      bucket:  process.env.AWS_S3_BUCKET_NAME || "NOT SET",
-      keyId:   process.env.AWS_ACCESS_KEY_ID
-                 ? process.env.AWS_ACCESS_KEY_ID.slice(0, 8) + "..."
-                 : "NOT SET",
-    });
-  }
-});
-
-// ──────────────────────────────────────────────
 // API Routes
 // ──────────────────────────────────────────────
 app.use("/api", otpRoutes);
