@@ -27,8 +27,6 @@ const submitContact = async (req, res) => {
         submittedAt: savedContact.submittedAt,
       },
     });
-
-    console.log(`New contact submission: ${savedContact._id} from ${email}`);
   } catch (error) {
     console.error('Contact form submission error:', error);
 
@@ -156,8 +154,6 @@ const updateContact = async (req, res) => {
       message: 'Contact updated successfully',
       data: updatedContact,
     });
-
-    console.log(`Contact ${id} updated by ${respondedBy || 'admin'}. Status: ${status}`);
   } catch (error) {
     console.error('Error updating contact:', error);
 
@@ -200,8 +196,6 @@ const deleteContact = async (req, res) => {
     await Contact.findByIdAndDelete(id);
 
     res.json({ success: true, message: 'Contact deleted successfully' });
-
-    console.log(`Contact ${id} deleted by admin`);
   } catch (error) {
     console.error('Error deleting contact:', error);
 

@@ -118,7 +118,6 @@ router.post('/', upload.array('files', 10), async (req, res) => {
     // TODO: Send notification to admin/attorneys
 
   } catch (error) {
-    console.error('Error creating consultation:', error);
 
     // Handle validation errors
     if (error.name === 'ValidationError') {
@@ -195,7 +194,6 @@ router.get('/user/:clerkUserId', async (req, res) => {
       pagination: { page, limit, total, pages: Math.ceil(total / limit) }
     });
   } catch (error) {
-    console.error('Error fetching user consultations:', error);
     res.status(500).json({ success: false, message: 'Server error occurred while fetching consultations' });
   }
 });
@@ -218,7 +216,6 @@ router.get('/user/:clerkUserId/count', async (req, res) => {
 
     res.json({ success: true, data: { total, pending, confirmed, completed, cancelled } });
   } catch (error) {
-    console.error('Error fetching consultation count:', error);
     res.status(500).json({ success: false, message: 'Server error occurred while fetching consultation count' });
   }
 });
@@ -243,7 +240,6 @@ router.get('/user/:clerkUserId/:consultationId', async (req, res) => {
 
     res.json({ success: true, data: consultation });
   } catch (error) {
-    console.error('Error fetching consultation details:', error);
     res.status(500).json({ success: false, message: 'Server error occurred while fetching consultation details' });
   }
 });
@@ -291,7 +287,6 @@ router.get('/stats/overview', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error fetching consultation stats:', error);
     res.status(500).json({ success: false, message: 'Server error occurred while fetching statistics' });
   }
 });
@@ -332,7 +327,6 @@ router.get('/', async (req, res) => {
       pagination: { page, limit, total, pages: Math.ceil(total / limit) }
     });
   } catch (error) {
-    console.error('Error fetching consultations:', error);
     res.status(500).json({ success: false, message: 'Server error occurred while fetching consultations' });
   }
 });
@@ -355,7 +349,6 @@ router.get('/:id', async (req, res) => {
 
     res.json({ success: true, data: consultation });
   } catch (error) {
-    console.error('Error fetching consultation:', error);
     res.status(500).json({ success: false, message: 'Server error occurred while fetching consultation' });
   }
 });
@@ -400,7 +393,6 @@ router.put('/:id', async (req, res) => {
       data: consultation
     });
   } catch (error) {
-    console.error('Error updating consultation:', error);
     res.status(500).json({
       success: false,
       message: 'Server error occurred while updating consultation'
@@ -432,7 +424,6 @@ router.delete('/:id', async (req, res) => {
 
     res.json({ success: true, message: 'Consultation deleted successfully.' });
   } catch (error) {
-    console.error('Error deleting consultation:', error);
     res.status(500).json({ success: false, message: 'Server error occurred while deleting consultation' });
   }
 });
@@ -461,7 +452,6 @@ router.patch('/:id/restore', async (req, res) => {
 
     res.json({ success: true, message: 'Consultation restored successfully.', data: consultation });
   } catch (error) {
-    console.error('Error restoring consultation:', error);
     res.status(500).json({ success: false, message: 'Server error occurred while restoring consultation' });
   }
 });

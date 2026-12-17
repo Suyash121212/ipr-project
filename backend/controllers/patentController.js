@@ -50,7 +50,6 @@ const getStats = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Error fetching patent stats:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while fetching statistics",
@@ -87,7 +86,6 @@ const getAllPatents = async (req, res) => {
       pagination: { page, limit, total, pages: Math.ceil(total / limit) },
     });
   } catch (error) {
-    console.error("Error fetching patents:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while fetching patent applications",
@@ -124,7 +122,6 @@ const getUserPatentCount = async (req, res) => {
       data: { total, draft, submitted, underExamination, granted, published, rejected },
     });
   } catch (error) {
-    console.error("Error fetching patent count:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while fetching patent count",
@@ -153,7 +150,6 @@ const getUserPatents = async (req, res) => {
       pagination: { page, limit, total, pages: Math.ceil(total / limit) },
     });
   } catch (error) {
-    console.error("Error fetching user patents:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while fetching patent applications",
@@ -179,7 +175,6 @@ const getUserPatentById = async (req, res) => {
 
     res.json({ success: true, data: patent });
   } catch (error) {
-    console.error("Error fetching patent details:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while fetching patent details",
@@ -215,7 +210,6 @@ const createPatent = async (req, res) => {
       data: savedPatent,
     });
   } catch (error) {
-    console.error("Error creating patent:", error);
     if (error.name === "ValidationError") {
       const errors = {};
       Object.keys(error.errors).forEach((key) => {
@@ -248,7 +242,6 @@ const getPatentById = async (req, res) => {
 
     res.json({ success: true, data: patent });
   } catch (error) {
-    console.error("Error fetching patent:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while fetching patent application",
@@ -297,7 +290,6 @@ const updatePatent = async (req, res) => {
       data: patent,
     });
   } catch (error) {
-    console.error("Error updating patent:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while updating patent application",
@@ -342,7 +334,6 @@ const deletePatent = async (req, res) => {
       message: "Patent application deleted successfully.",
     });
   } catch (error) {
-    console.error("Error deleting patent:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while deleting patent application",
@@ -379,7 +370,6 @@ const restorePatent = async (req, res) => {
       data: patent,
     });
   } catch (error) {
-    console.error("Error restoring patent:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while restoring patent application",
@@ -419,7 +409,6 @@ const uploadTechnicalDrawings = async (req, res) => {
       data: drawings,
     });
   } catch (error) {
-    console.error("Error uploading technical drawings:", error);
     res.status(500).json({
       success: false,
       message: "Failed to upload technical drawings",
@@ -456,7 +445,6 @@ const uploadSupportingDocuments = async (req, res) => {
       data: documents,
     });
   } catch (error) {
-    console.error("Error uploading supporting documents:", error);
     res.status(500).json({
       success: false,
       message: "Failed to upload supporting documents",
@@ -565,7 +553,6 @@ const downloadFile = async (req, res) => {
     }
     return res.download(absolute, file.originalName || file.fileName || "download");
   } catch (error) {
-    console.error("Download error:", error.message);
     res.status(500).json({
       success: false,
       message: "Failed to download file",

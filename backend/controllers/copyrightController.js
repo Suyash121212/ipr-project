@@ -48,7 +48,6 @@ const getStats = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Error fetching copyright stats:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while fetching statistics",
@@ -83,7 +82,6 @@ const getUserCopyrightCount = async (req, res) => {
       data: { total, draft, submitted, underReview, registered, rejected },
     });
   } catch (error) {
-    console.error("Error fetching copyright count:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while fetching copyright count",
@@ -110,7 +108,6 @@ const getUserCopyrightById = async (req, res) => {
 
     res.json({ success: true, data: copyright });
   } catch (error) {
-    console.error("Error fetching copyright details:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while fetching copyright details",
@@ -139,7 +136,6 @@ const getUserCopyrights = async (req, res) => {
       pagination: { page, limit, total, pages: Math.ceil(total / limit) },
     });
   } catch (error) {
-    console.error("Error fetching user copyrights:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while fetching copyright applications",
@@ -171,7 +167,6 @@ const createCopyright = async (req, res) => {
       data: saved,
     });
   } catch (error) {
-    console.error("[copyright] POST / error:", error);
     if (error.name === "ValidationError") {
       const errors = {};
       Object.keys(error.errors).forEach((key) => {
@@ -214,7 +209,6 @@ const getAllCopyrights = async (req, res) => {
       pagination: { page, limit, total, pages: Math.ceil(total / limit) },
     });
   } catch (error) {
-    console.error("Error fetching copyrights:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while fetching copyright applications",
@@ -242,7 +236,6 @@ const getCopyrightById = async (req, res) => {
 
     res.json({ success: true, data: copyright });
   } catch (error) {
-    console.error("Error fetching copyright:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while fetching copyright application",
@@ -296,7 +289,6 @@ const updateCopyright = async (req, res) => {
       data: copyright,
     });
   } catch (error) {
-    console.error("Error updating copyright:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while updating copyright application",
@@ -342,7 +334,6 @@ const deleteCopyright = async (req, res) => {
       message: "Copyright application deleted successfully.",
     });
   } catch (error) {
-    console.error("Error deleting copyright:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while deleting copyright application",
@@ -379,7 +370,6 @@ const restoreCopyright = async (req, res) => {
       data: copyright,
     });
   } catch (error) {
-    console.error("Error restoring copyright:", error);
     res.status(500).json({
       success: false,
       message: "Server error occurred while restoring copyright application",
@@ -420,7 +410,6 @@ const uploadPrimaryFile = async (req, res) => {
       data: fileMeta,
     });
   } catch (error) {
-    console.error("[copyright] uploadPrimaryFile error:", error);
     res.status(500).json({
       success: false,
       message: "Failed to upload primary file",
@@ -453,7 +442,6 @@ const uploadSupportingDocuments = async (req, res) => {
       data: docs,
     });
   } catch (error) {
-    console.error("[copyright] uploadSupportingDocuments error:", error);
     res.status(500).json({
       success: false,
       message: "Failed to upload supporting documents",
@@ -571,7 +559,6 @@ const downloadFile = async (req, res) => {
     }
     return res.download(absolute, file.originalName || file.fileName || "download");
   } catch (error) {
-    console.error("Copyright download error:", error.message);
     res.status(500).json({
       success: false,
       message: "Failed to download file",

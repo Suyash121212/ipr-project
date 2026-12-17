@@ -19,7 +19,6 @@ exports.createOrder = async (req, res) => {
     const order = await instance.orders.create(options);
     res.status(200).json({ success: true, order });
   } catch (error) {
-    console.error(error);
     res.status(500).json({ success: false, message: "Server Error" });
   }
 };
@@ -40,7 +39,6 @@ exports.verifyPayment = async (req, res) => {
       res.status(400).json({ success: false, message: "Invalid signature" });
     }
   } catch (error) {
-    console.error(error);
     res.status(500).json({ success: false, message: "Server Error" });
   }
 };

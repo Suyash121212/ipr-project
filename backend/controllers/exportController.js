@@ -174,7 +174,6 @@ const exportPatents = async (req, res) => {
     const today = new Date().toISOString().slice(0, 10);
     await sendWorkbook(res, workbook, `Patents_Export_${today}.xlsx`);
   } catch (err) {
-    console.error("exportPatents error:", err);
     res.status(500).json({ success: false, message: "Failed to generate patent export." });
   }
 };
@@ -263,7 +262,6 @@ const exportCopyrights = async (req, res) => {
     const today = new Date().toISOString().slice(0, 10);
     await sendWorkbook(res, workbook, `Copyrights_Export_${today}.xlsx`);
   } catch (err) {
-    console.error("exportCopyrights error:", err);
     res.status(500).json({ success: false, message: "Failed to generate copyright export." });
   }
 };
@@ -348,7 +346,6 @@ const exportConsultations = async (req, res) => {
     const today = new Date().toISOString().slice(0, 10);
     await sendWorkbook(res, workbook, `Consultations_Export_${today}.xlsx`);
   } catch (err) {
-    console.error("exportConsultations error:", err);
     res.status(500).json({ success: false, message: "Failed to generate consultation export." });
   }
 };

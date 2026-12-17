@@ -138,13 +138,12 @@ const sendMessage = async (req, res) => {
           communicationId: comm._id,
         });
       }
-    } catch (notifErr) {
-      console.error("Notification creation error (non-fatal):", notifErr.message);
+    } catch {
+      // Notification failure is non-fatal — message was already saved
     }
 
     return res.status(201).json({ success: true, data: comm });
   } catch (err) {
-    console.error("sendMessage error:", err);
     return res.status(500).json({ success: false, message: "Failed to send message." });
   }
 };
@@ -193,7 +192,6 @@ const getThread = async (req, res) => {
       },
     });
   } catch (err) {
-    console.error("getThread error:", err);
     return res.status(500).json({ success: false, message: "Failed to load thread." });
   }
 };
@@ -242,7 +240,6 @@ const markAsRead = async (req, res) => {
 
     return res.json({ success: true, message: "Messages marked as read." });
   } catch (err) {
-    console.error("markAsRead error:", err);
     return res.status(500).json({ success: false, message: "Failed to mark as read." });
   }
 };
@@ -270,7 +267,6 @@ const softDeleteMessage = async (req, res) => {
 
     return res.json({ success: true, message: "Message deleted." });
   } catch (err) {
-    console.error("softDeleteMessage error:", err);
     return res.status(500).json({ success: false, message: "Failed to delete message." });
   }
 };
@@ -294,7 +290,6 @@ const getUnreadCount = async (req, res) => {
 
     return res.json({ success: true, unreadCount: count });
   } catch (err) {
-    console.error("getUnreadCount error:", err);
     return res.status(500).json({ success: false, message: "Failed to get unread count." });
   }
 };
@@ -318,7 +313,6 @@ const getNotifications = async (req, res) => {
 
     return res.json({ success: true, data: notifications });
   } catch (err) {
-    console.error("getNotifications error:", err);
     return res.status(500).json({ success: false, message: "Failed to get notifications." });
   }
 };

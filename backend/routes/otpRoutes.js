@@ -189,7 +189,7 @@ router.post("/verify-admin-totp", totpLimiter, async (req, res) => {
     // Register this session — if jti is not in this collection, token is rejected
     await AdminSession.create({ jti, email, userAgentHash, expiresAt });
 
-    console.log(`✅ Admin authenticated via TOTP: ${email} | session: ${jti.slice(0, 8)}…`);
+    console.log(`✅ Admin authenticated via TOTP: [admin] | session: ${jti.slice(0, 8)}…`);
 
     return res.json({
       success: true,
@@ -238,8 +238,6 @@ router.post("/admin-totp-setup", async (req, res) => {
     const qrDataUrl = await QRCode.toDataURL(secret.otpauth_url);
 
     console.log("🔑 New TOTP secret generated (NOT yet saved)");
-    console.log(`   Base32 secret: ${secret.base32}`);
-    console.log("   Add to .env: ADMIN_TOTP_SECRET=" + secret.base32);
 
     return res.json({
       success: true,
@@ -286,9 +284,6 @@ router.post("/admin-totp-confirm", async (req, res) => {
       });
     }
 
-    console.log("✅ TOTP confirmed. Add this line to your .env file:");
-    console.log(`   ADMIN_TOTP_SECRET=${secret}`);
-
     return res.json({
       success: true,
       message: "TOTP verified successfully! Add the following line to your backend .env file to activate:",
@@ -326,7 +321,6 @@ router.post("/admin-logout", async (req, res) => {
 
     if (decoded.jti) {
       await AdminSession.deleteOne({ jti: decoded.jti });
-      console.log(`🚪 Admin session revoked: ${decoded.email} | ${decoded.jti.slice(0, 8)}…`);
     }
 
     return res.json({ success: true, message: "Logged out successfully." });

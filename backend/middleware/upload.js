@@ -95,9 +95,6 @@ const handleMulterError = (error, req, res, next) => {
 // Any controller still using it will get back an empty object as a reminder.
 
 function buildFileMeta() {
-  console.warn(
-    "[upload.js] buildFileMeta() is deprecated — use uploadToS3() from config/s3.js"
-  );
   return {};
 }
 

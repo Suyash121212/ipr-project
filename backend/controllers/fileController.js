@@ -163,7 +163,6 @@ const downloadFile = async (req, res) => {
     );
     return res.download(absolute, originalName);
   } catch (error) {
-    console.error("File download error:", error);
     return res.status(500).json({ success: false, message: "Failed to download file" });
   }
 };
@@ -196,7 +195,6 @@ const viewFile = async (req, res) => {
     }
     return res.sendFile(absolute);
   } catch (error) {
-    console.error("File view error:", error);
     return res.status(500).json({ success: false, message: "Failed to view file" });
   }
 };
